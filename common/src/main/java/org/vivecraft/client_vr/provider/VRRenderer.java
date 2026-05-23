@@ -132,6 +132,49 @@ public abstract class VRRenderer {
     protected abstract Matrix4f getProjectionMatrix(int eyeType, float nearClip, float farClip);
 
     /**
+     * creates a combined projection matrix that covers the view volumes of both eyes.
+     * Used during the first VR pass for culling, so the extracted render lists
+     * contain entities/block-entities visible in either eye.
+     *
+     * @param nearClip near clip plane distance
+     * @param farClip  far clip plane distance
+     * @return combined projection matrix
+     */
+    public Matrix4f getMergedProjectionMatrix(float nearClip, float farClip) {
+        // ensure both eye projections are cached with matching clip distances
+        this.getCachedProjectionMatrix(0, nearClip, farClip);
+        this.getCachedProjectionMatrix(1, nearClip, farClip);
+
+        // extract frustum edge tangents from each eye's projection matrix
+        // m00 = 2 / (right_raw - left_raw)
+        // m02 = (right_raw + left_raw) / (right_raw - left_raw)
+        // m11 = 2 / (bottom_raw - top_raw)
+        // m12 = (bottom_raw + top_raw) / (bottom_raw - top_raw)
+        float[][] raw = new float[2][4];
+        for (int eye = 0; eye < 2; eye++) {
+            Matrix4f m = this.eyeProj[eye];
+            float invW = 1.0f / m.m00();
+            float invH = 1.0f / m.m11();
+            raw[eye][0] = (m.m02() - 1.0f) * invW;  // left_raw
+            raw[eye][1] = (m.m02() + 1.0f) * invW;  // right_raw
+            raw[eye][2] = (m.m12() - 1.0f) * invH;  // top_raw
+            raw[eye][3] = (m.m12() + 1.0f) * invH;  // bottom_raw
+        }
+
+        // take outermost bounds from both eyes
+        float left   = Math.min(raw[0][0], raw[1][0]);
+        float right  = Math.max(raw[0][1], raw[1][1]);
+        float top    = Math.max(raw[0][2], raw[1][2]);
+        float bottom = Math.min(raw[0][3], raw[1][3]);
+
+        boolean zZeroToOne = RenderSystem.getDevice().isZZeroToOne();
+        return new Matrix4f().frustum(
+            left * nearClip, right * nearClip,
+            top * nearClip, bottom * nearClip,
+            nearClip, farClip, zZeroToOne);
+    }
+
+    /**
      * this is the last thing to call after all passes are rendered.
      * Submits the rendered VR views to the VR runtime
      *

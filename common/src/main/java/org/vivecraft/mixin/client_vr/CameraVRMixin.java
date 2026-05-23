@@ -149,6 +149,9 @@ public abstract class CameraVRMixin {
             (dataHolder.currentPass != RenderPass.LEFT && dataHolder.currentPass != RenderPass.RIGHT))
         {
             return original.call(instance, fovy, aspect, zNear, zFar, zZeroToOne);
+        } else if (dataHolder.isFirstPass) {
+            return instance.set(
+                dataHolder.vrRenderer.getMergedProjectionMatrix(zNear, zFar));
         } else {
             return instance.set(
                 dataHolder.vrRenderer.getCachedProjectionMatrix(dataHolder.currentPass.ordinal(), zNear, zFar));

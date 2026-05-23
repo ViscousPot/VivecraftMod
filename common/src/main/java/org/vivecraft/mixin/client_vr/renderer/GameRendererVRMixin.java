@@ -222,6 +222,13 @@ public abstract class GameRendererVRMixin
         return RenderPassType.isVanilla() || (!vivecraft$DATA_HOLDER.viewOnly && this.vivecraft$shouldDrawScreen);
     }
 
+    @WrapWithCondition(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;extractLevel(Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/Camera;F)V"))
+    private boolean vivecraft$onlyExtractLevelOnFirstPass(
+        LevelRenderer levelRenderer, DeltaTracker deltaTracker, Camera camera, float partialTick)
+    {
+        return RenderPassType.isVanilla() || vivecraft$DATA_HOLDER.isFirstPass;
+    }
+
     @Inject(method = "extract", at = @At("TAIL"))
     private void vivecraft$extractVRState(CallbackInfo ci, @Local(ordinal = 0) float partialTick) {
         if (VRState.VR_RUNNING) {

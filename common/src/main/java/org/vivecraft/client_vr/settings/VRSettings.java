@@ -64,6 +64,7 @@ import java.util.stream.Stream;
 public class VRSettings {
     public static final int VERSION = 2;
     public static final Logger LOGGER = LoggerFactory.getLogger("Vivecraft");
+    public static final boolean GL_ERROR_CHECK_ENABLED = false;
     public static VRSettings INSTANCE;
 
     public static final int UNKNOWN_VERSION = 0;

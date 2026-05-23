@@ -583,6 +583,7 @@ public class RenderHelper {
      * @return error string if there was one
      */
     public static String checkGLError(String errorSection) {
+        if (!VRSettings.GL_ERROR_CHECK_ENABLED) return "";
         int error = GlStateManager._getError();
         int count = 0;
         Pair<Integer, Integer> oldError = GL_ERRORS.get(errorSection);

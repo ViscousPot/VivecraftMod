@@ -130,7 +130,7 @@ public class VRPlayer {
     }
 
     public void postPoll() {
-        this.vrdata_room_pre = new VRData(
+        this.vrdata_room_pre.reuse(
             Vec3.ZERO,
             this.dh.vrSettings.walkMultiplier,
             1.0F,
@@ -143,7 +143,7 @@ public class VRPlayer {
 
     public void preTick() {
         this.onTick = true;
-        this.vrdata_world_pre = new VRData(
+        this.vrdata_world_pre.reuse(
             this.roomOrigin,
             this.dh.vrSettings.walkMultiplier,
             this.worldScale,
@@ -264,12 +264,12 @@ public class VRPlayer {
         this.rotateOriginAround(-end + start, this.vrdata_world_pre.getNewHeadPivot(this.roomOrigin, this.worldScale));
         //
 
-        this.vrdata_room_post = new VRData(
+        this.vrdata_room_post.reuse(
             Vec3.ZERO,
             this.dh.vrSettings.walkMultiplier,
             1.0F,
             0.0F);
-        this.vrdata_world_post = new VRData(
+        this.vrdata_world_post.reuse(
             this.roomOrigin,
             this.dh.vrSettings.walkMultiplier,
             this.worldScale,
@@ -307,11 +307,19 @@ public class VRPlayer {
         Vec3 interpolatedRoomOrigin = MathUtils.vecDLerp(this.vrdata_world_pre.origin, this.vrdata_world_post.origin,
             partialTick);
 
-        this.vrdata_world_render = new VRData(
-            interpolatedRoomOrigin,
-            this.dh.vrSettings.walkMultiplier,
-            interpolatedWorldScale,
-            interpolatedWorldRotation_Radians);
+        if (this.vrdata_world_render == null) {
+            this.vrdata_world_render = new VRData(
+                interpolatedRoomOrigin,
+                this.dh.vrSettings.walkMultiplier,
+                interpolatedWorldScale,
+                interpolatedWorldRotation_Radians);
+        } else {
+            this.vrdata_world_render.reuse(
+                interpolatedRoomOrigin,
+                this.dh.vrSettings.walkMultiplier,
+                interpolatedWorldScale,
+                interpolatedWorldRotation_Radians);
+        }
 
         for (Tracker tracker : ClientDataHolderVR.getInstance().getTrackers()) {
             if (tracker.processType() == Tracker.ProcessType.PER_FRAME) {

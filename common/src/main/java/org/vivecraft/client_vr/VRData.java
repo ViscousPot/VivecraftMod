@@ -71,21 +71,45 @@ public class VRData {
     // API pose object representing the data of this object
     private VRPose vrPose;
 
+    private final Vector3f tmpV0 = new Vector3f();
+    private final Vector3f tmpV1 = new Vector3f();
+    private final Vector3f tmpV2 = new Vector3f();
+    private final Vector3f tmpV3 = new Vector3f();
+    private final Matrix4f tmpM0 = new Matrix4f();
+    private final Matrix4f tmpM1 = new Matrix4f();
+    private final Matrix3f tmpM3 = new Matrix3f();
+
     public VRData(Vec3 origin, float walkMul, float worldScale, float rotation) {
+        this.hmd = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.center = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.eye0 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.eye1 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.c0 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.c1 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.c2 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.h0 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.h1 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.t0 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.t1 = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.cam = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f());
+        this.reuse(origin, walkMul, worldScale, rotation);
+    }
+
+    public void reuse(Vec3 origin, float walkMul, float worldScale, float rotation) {
         ClientDataHolderVR dataHolder = ClientDataHolderVR.getInstance();
         MCVR mcVR = dataHolder.vr;
 
         this.origin = origin;
         this.worldScale = worldScale;
         this.rotation_radians = rotation;
+        this.vrPose = null;
 
         Vector3f hmd_raw = mcVR.getEyePosition(RenderPass.CENTER);
-        Vector3f scaledPos = new Vector3f(hmd_raw.x * walkMul, hmd_raw.y, hmd_raw.z * walkMul);
-
-        Vector3f scaleOffset = new Vector3f(scaledPos.x - hmd_raw.x, 0.0F, scaledPos.z - hmd_raw.z);
+        Vector3f scaledPos = tmpV0.set(hmd_raw.x * walkMul, hmd_raw.y, hmd_raw.z * walkMul);
+        Vector3f scaleOffset = tmpV1.set(scaledPos.x - hmd_raw.x, 0.0F, scaledPos.z - hmd_raw.z);
 
         // headset
-        this.hmd = new VRDevicePose(this, mcVR.hmdRotation, scaledPos, mcVR.getHmdVector());
+        this.hmd.set(mcVR.hmdRotation, scaledPos, mcVR.getHmdVector());
 
         // smoothed headset, only when needed
         float smoothing = dataHolder.vrSettings.displayMirrorCenterSmooth;
@@ -95,88 +119,65 @@ public class VRData {
             )
         ))
         {
-            Matrix4f smoothedRotation = new Matrix4f().rotation(mcVR.hmdRotHistory.averageRotation(smoothing))
+            Matrix4f smoothedRotation = tmpM0.rotation(mcVR.hmdRotHistory.averageRotation(smoothing))
                 .rotateY(this.rotation_radians).transpose();
-            this.center = new VRDevicePose(this,
-                smoothedRotation,
-                mcVR.hmdHistory.averagePosition(smoothing).add(scaleOffset),
-                smoothedRotation.transformDirection(MathUtils.BACK, new Vector3f()));
+            this.center.set(smoothedRotation,
+                mcVR.hmdHistory.averagePosition(smoothing).add(scaleOffset, tmpV2),
+                smoothedRotation.transformDirection(MathUtils.BACK, tmpV0));
         } else {
-            this.center = this.hmd;
+            this.center.set(mcVR.hmdRotation, scaledPos, mcVR.getHmdVector());
         }
 
-        this.eye0 = new VRDevicePose(this,
-            mcVR.getEyeRotation(RenderPass.LEFT),
-            mcVR.getEyePosition(RenderPass.LEFT).add(scaleOffset),
+        this.eye0.set(mcVR.getEyeRotation(RenderPass.LEFT),
+            mcVR.getEyePosition(RenderPass.LEFT).add(scaleOffset, tmpV2),
             mcVR.getHmdVector());
 
-        this.eye1 = new VRDevicePose(this,
-            mcVR.getEyeRotation(RenderPass.RIGHT),
-            mcVR.getEyePosition(RenderPass.RIGHT).add(scaleOffset),
+        this.eye1.set(mcVR.getEyeRotation(RenderPass.RIGHT),
+            mcVR.getEyePosition(RenderPass.RIGHT).add(scaleOffset, tmpV2),
             mcVR.getHmdVector());
 
         // controllers
-        Vector3fc mainAimSource = mcVR.getAimSource(0).add(scaleOffset, new Vector3f());
-        Vector3fc offAimSource = mcVR.getAimSource(1).add(scaleOffset, new Vector3f());
-        this.c0 = new VRDevicePose(this,
-            mcVR.getAimRotation(0),
-            mainAimSource,
-            mcVR.getAimVector(0));
-        this.c1 = new VRDevicePose(this,
-            mcVR.getAimRotation(1),
-            offAimSource,
-            mcVR.getAimVector(1));
-
-        this.h0 = new VRDevicePose(this,
-            mcVR.getHandRotation(0),
-            mainAimSource,
-            mcVR.getHandVector(0));
-        this.h1 = new VRDevicePose(this,
-            mcVR.getHandRotation(1),
-            offAimSource,
-            mcVR.getHandVector(1));
+        Vector3f mainAimSource = mcVR.getAimSource(0).add(scaleOffset, tmpV2);
+        Vector3f offAimSource = mcVR.getAimSource(1).add(scaleOffset, tmpV3);
+        this.c0.set(mcVR.getAimRotation(0), mainAimSource, mcVR.getAimVector(0));
+        this.c1.set(mcVR.getAimRotation(1), offAimSource, mcVR.getAimVector(1));
+        this.h0.set(mcVR.getHandRotation(0), mainAimSource, mcVR.getHandVector(0));
+        this.h1.set(mcVR.getHandRotation(1), offAimSource, mcVR.getHandVector(1));
 
         // telescopes
         if (dataHolder.vrSettings.seated) {
-            this.t0 = this.eye0;
-            this.t1 = this.eye1;
+            this.t0.set(this.eye0.matrix, this.eye0.pos, this.eye0.dir);
+            this.t1.set(this.eye1.matrix, this.eye1.pos, this.eye1.dir);
         } else {
             Matrix4f scopeMain = this.getSmoothedRotation(0, 0.2F);
             Matrix4f scopeOff = this.getSmoothedRotation(1, 0.2F);
-            this.t0 = new VRDevicePose(this,
-                scopeMain,
+            this.t0.set(scopeMain,
                 mainAimSource,
-                scopeMain.transformDirection(MathUtils.BACK, new Vector3f()));
-            this.t1 = new VRDevicePose(this,
-                scopeOff,
+                scopeMain.transformDirection(MathUtils.BACK, tmpV0));
+            this.t1.set(scopeOff,
                 offAimSource,
-                scopeOff.transformDirection(MathUtils.BACK, new Vector3f()));
+                scopeOff.transformDirection(MathUtils.BACK, tmpV0));
         }
 
         // screenshot camera
-        Matrix4f camRot = new Matrix4f().rotationY(-rotation)
-            .mul(dataHolder.cameraTracker.getRotation().get(new Matrix4f()));
-        this.cam = new VRData.VRDevicePose(this,
-            camRot,
+        Matrix4f camRot = tmpM0.rotationY(-rotation)
+            .mul(dataHolder.cameraTracker.getRotation().get(tmpM1));
+        this.cam.set(camRot,
             dataHolder.cameraTracker.getRoomPosition(origin)
-                .rotateY(-rotation).div(worldScale).add(scaleOffset),
-            camRot.transformDirection(MathUtils.BACK, new Vector3f()));
+                .rotateY(-rotation).div(worldScale).add(scaleOffset, tmpV2),
+            camRot.transformDirection(MathUtils.BACK, tmpV0));
 
         // third person camera
         if (mcVR.mrMovingCamActive) {
-            this.c2 = new VRDevicePose(this,
-                mcVR.getAimRotation(2),
-                mcVR.getAimSource(2).add(scaleOffset, new Vector3f()),
+            this.c2.set(mcVR.getAimRotation(2),
+                mcVR.getAimSource(2).add(scaleOffset, tmpV2),
                 mcVR.getAimVector(2));
         } else {
             VRSettings vrsettings = dataHolder.vrSettings;
-            Matrix4f rot = vrsettings.vrFixedCamrotQuat.get(new Matrix4f());
-            Vector3f pos = new Vector3f(vrsettings.vrFixedCampos);
-            Vector3f dir = rot.transformDirection(MathUtils.BACK, new Vector3f());
-            this.c2 = new VRDevicePose(this,
-                rot,
-                pos.add(scaleOffset),
-                dir);
+            tmpM1.set(vrsettings.vrFixedCamrotQuat);
+            Vector3f pos = tmpV2.set(vrsettings.vrFixedCampos).add(scaleOffset);
+            Vector3f dir = tmpM1.transformDirection(MathUtils.BACK, tmpV0);
+            this.c2.set(tmpM1, pos, dir);
         }
 
         // fbt
@@ -184,37 +185,51 @@ public class VRData {
             !(Minecraft.getInstance().screen instanceof FBTCalibrationScreen))
         {
             this.fbtMode = FBTMode.ARMS_LEGS;
-            this.waist = new VRDevicePose(this,
-                mcVR.getAimRotation(MCVR.WAIST_TRACKER),
-                mcVR.getAimSource(MCVR.WAIST_TRACKER).add(scaleOffset, new Vector3f()),
+            if (this.waist == null) { this.waist = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+            if (this.foot_left == null) { this.foot_left = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+            if (this.foot_right == null) { this.foot_right = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+            this.waist.set(mcVR.getAimRotation(MCVR.WAIST_TRACKER),
+                mcVR.getAimSource(MCVR.WAIST_TRACKER).add(scaleOffset, tmpV2),
                 mcVR.getAimVector(MCVR.WAIST_TRACKER));
-            this.foot_left = new VRDevicePose(this,
-                mcVR.getAimRotation(MCVR.LEFT_FOOT_TRACKER),
-                mcVR.getAimSource(MCVR.LEFT_FOOT_TRACKER).add(scaleOffset, new Vector3f()),
+            this.foot_left.set(mcVR.getAimRotation(MCVR.LEFT_FOOT_TRACKER),
+                mcVR.getAimSource(MCVR.LEFT_FOOT_TRACKER).add(scaleOffset, tmpV2),
                 mcVR.getAimVector(MCVR.LEFT_FOOT_TRACKER));
-            this.foot_right = new VRDevicePose(this,
-                mcVR.getAimRotation(MCVR.RIGHT_FOOT_TRACKER),
-                mcVR.getAimSource(MCVR.RIGHT_FOOT_TRACKER).add(scaleOffset, new Vector3f()),
+            this.foot_right.set(mcVR.getAimRotation(MCVR.RIGHT_FOOT_TRACKER),
+                mcVR.getAimSource(MCVR.RIGHT_FOOT_TRACKER).add(scaleOffset, tmpV2),
                 mcVR.getAimVector(MCVR.RIGHT_FOOT_TRACKER));
             if (mcVR.hasExtendedFBT() && dataHolder.vrSettings.fbtExtendedCalibrated) {
                 this.fbtMode = FBTMode.WITH_JOINTS;
-                this.knee_left = new VRDevicePose(this,
-                    mcVR.getAimRotation(MCVR.LEFT_KNEE_TRACKER),
-                    mcVR.getAimSource(MCVR.LEFT_KNEE_TRACKER).add(scaleOffset, new Vector3f()),
+                if (this.knee_left == null) { this.knee_left = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+                if (this.knee_right == null) { this.knee_right = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+                if (this.elbow_left == null) { this.elbow_left = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+                if (this.elbow_right == null) { this.elbow_right = new VRDevicePose(this, new Matrix4f(), new Vector3f(), new Vector3f()); }
+                this.knee_left.set(mcVR.getAimRotation(MCVR.LEFT_KNEE_TRACKER),
+                    mcVR.getAimSource(MCVR.LEFT_KNEE_TRACKER).add(scaleOffset, tmpV2),
                     mcVR.getAimVector(MCVR.LEFT_KNEE_TRACKER));
-                this.knee_right = new VRDevicePose(this,
-                    mcVR.getAimRotation(MCVR.RIGHT_KNEE_TRACKER),
-                    mcVR.getAimSource(MCVR.RIGHT_KNEE_TRACKER).add(scaleOffset, new Vector3f()),
+                this.knee_right.set(mcVR.getAimRotation(MCVR.RIGHT_KNEE_TRACKER),
+                    mcVR.getAimSource(MCVR.RIGHT_KNEE_TRACKER).add(scaleOffset, tmpV2),
                     mcVR.getAimVector(MCVR.RIGHT_KNEE_TRACKER));
-                this.elbow_left = new VRDevicePose(this,
-                    mcVR.getAimRotation(MCVR.LEFT_ELBOW_TRACKER),
-                    mcVR.getAimSource(MCVR.LEFT_ELBOW_TRACKER).add(scaleOffset, new Vector3f()),
+                this.elbow_left.set(mcVR.getAimRotation(MCVR.LEFT_ELBOW_TRACKER),
+                    mcVR.getAimSource(MCVR.LEFT_ELBOW_TRACKER).add(scaleOffset, tmpV2),
                     mcVR.getAimVector(MCVR.LEFT_ELBOW_TRACKER));
-                this.elbow_right = new VRDevicePose(this,
-                    mcVR.getAimRotation(MCVR.RIGHT_ELBOW_TRACKER),
-                    mcVR.getAimSource(MCVR.RIGHT_ELBOW_TRACKER).add(scaleOffset, new Vector3f()),
+                this.elbow_right.set(mcVR.getAimRotation(MCVR.RIGHT_ELBOW_TRACKER),
+                    mcVR.getAimSource(MCVR.RIGHT_ELBOW_TRACKER).add(scaleOffset, tmpV2),
                     mcVR.getAimVector(MCVR.RIGHT_ELBOW_TRACKER));
+            } else {
+                this.knee_left = null;
+                this.knee_right = null;
+                this.elbow_left = null;
+                this.elbow_right = null;
             }
+        } else {
+            this.fbtMode = FBTMode.ARMS_ONLY;
+            this.waist = null;
+            this.foot_left = null;
+            this.foot_right = null;
+            this.knee_left = null;
+            this.knee_right = null;
+            this.elbow_left = null;
+            this.elbow_right = null;
         }
     }
 
@@ -230,9 +245,9 @@ public class VRData {
 
         Vector3f forward = dataHolder.vr.controllerForwardHistory[c].averagePosition(lenSec);
         Vector3f up = dataHolder.vr.controllerUpHistory[c].averagePosition(lenSec);
-        Vector3f right = forward.cross(up, new Vector3f());
+        Vector3f right = forward.cross(up, tmpV0);
 
-        return new Matrix4f(new Matrix3f(right, forward, up));
+        return tmpM0.set(tmpM3.set(right, forward, up));
     }
 
     /**
@@ -487,26 +502,35 @@ public class VRData {
         // link to the parent, holds the rotation, scale and origin
         private final VRData data;
         // in room position
-        private final Vector3fc pos;
+        private Vector3f pos;
         // in room direction
-        private final Vector3fc dir;
+        private Vector3f dir;
         // in room orientation
-        private final Matrix4fc matrix;
+        private Matrix4f matrix;
+        // scratch vectors for allocation-free computation
+        private final Vector3f scratchV3a = new Vector3f();
+        private final Vector3f scratchV3b = new Vector3f();
+        private final Matrix4f scratchM4 = new Matrix4f();
 
         public VRDevicePose(VRData data, Matrix4fc matrix, Vector3fc pos, Vector3fc dir) {
             this.data = data;
             this.matrix = new Matrix4f(matrix);
-            this.pos = pos;
-            this.dir = dir;
+            this.pos = new Vector3f(pos);
+            this.dir = new Vector3f(dir);
+        }
+
+        public void set(Matrix4fc matrix, Vector3fc pos, Vector3fc dir) {
+            this.matrix.set(matrix);
+            this.pos.set(pos);
+            this.dir.set(dir);
         }
 
         /**
          * @return position of this device in world space
          */
         public Vec3 getPosition() {
-            Vector3f localPos = this.pos.mul(VRData.this.worldScale, new Vector3f())
-                .rotateY(this.data.rotation_radians);
-            return this.data.origin.add(localPos.x, localPos.y, localPos.z);
+            scratchV3a.set(this.pos).mul(VRData.this.worldScale).rotateY(this.data.rotation_radians);
+            return this.data.origin.add(scratchV3a.x, scratchV3a.y, scratchV3a.z);
         }
 
         /**
@@ -515,9 +539,8 @@ public class VRData {
          * @return position of this device in world space
          */
         public Vector3f getPositionF() {
-            Vector3f localPos = this.pos.mul(VRData.this.worldScale, new Vector3f())
-                .rotateY(this.data.rotation_radians);
-            return localPos.add((float) this.data.origin.x, (float) this.data.origin.y, (float) this.data.origin.z);
+            return new Vector3f(this.pos).mul(VRData.this.worldScale).rotateY(this.data.rotation_radians)
+                .add((float) this.data.origin.x, (float) this.data.origin.y, (float) this.data.origin.z);
         }
 
         /**
@@ -528,18 +551,16 @@ public class VRData {
          * @return returns the position offset from changed world scale
          */
         public Vector3f getScalePositionOffset(float newWorldScale) {
-            Vector3f oldPos = this.pos.mul(VRData.this.worldScale, new Vector3f())
-                .rotateY(this.data.rotation_radians);
-            Vector3f newPos = this.pos.mul(newWorldScale, new Vector3f())
-                .rotateY(this.data.rotation_radians);
-            return newPos.sub(oldPos);
+            scratchV3a.set(this.pos).mul(VRData.this.worldScale).rotateY(this.data.rotation_radians);
+            scratchV3b.set(this.pos).mul(newWorldScale).rotateY(this.data.rotation_radians);
+            return scratchV3b.sub(scratchV3a);
         }
 
         /**
          * @return direction of this device in world space
          */
         public Vector3f getDirection() {
-            return this.dir.rotateY(this.data.rotation_radians, new Vector3f());
+            return scratchV3a.set(this.dir).rotateY(this.data.rotation_radians);
         }
 
         /**
@@ -601,7 +622,7 @@ public class VRData {
          * @return pose matrix of the device in world space
          */
         public Matrix4f getMatrix() {
-            return new Matrix4f().rotationY(VRData.this.rotation_radians).mul(this.matrix);
+            return scratchM4.rotationY(VRData.this.rotation_radians).mul(this.matrix);
         }
 
         public VRBodyPartData asVRBodyPart() {
